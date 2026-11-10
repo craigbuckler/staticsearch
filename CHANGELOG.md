@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.2 - 2026-11-10](#092---2026-11-10)
+
+* improved parsing of robots.txt (follows [Google specification](https://developers.google.com/crawling/docs/robots-txt/robots-txt-spec))
+* improved parsing of robots and staticsearch `<meta>` tags
+* module updates
+
+
 ## [0.9.1 - 2026-08-19](#091---2026-08-19)
 
 * shorter `fetch` timeout handler

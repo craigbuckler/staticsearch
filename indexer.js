@@ -109,8 +109,8 @@ class StaticSearch {
       stem = await stemFunction(this.language),
       stopword = await stopWords(this.language, this.stopWordsDefault, this.stopWords, this.wordCrop);
 
-    // parse robots.txt
-    const robotsIgnore = await parseRobotsTxt(
+    // parse robots.txt and get path checking function
+    const robotsAllows = await parseRobotsTxt(
       join(workingBuildDir, 'robots.txt'),
       this.#agent,
       this.siteParseRobotsFile
@@ -147,27 +147,29 @@ class StaticSearch {
         return { file, slug };
 
       })
-      .filter(f => {
+      .filter(f => robotsAllows(f.slug)); // remove slugs blocked by robots.txt
 
-        // remove files blocked by robots.txt
-        let valid = true;
-        robotsIgnore.forEach(r => valid &= !f.slug.startsWith(r));
-        return valid;
-
-      });
-
-
-    // read and parse HTML files but remove any with:
-    // <meta name="robots" content="noindex">
-    // <meta name="staticsearch" content="noindex">
+    // read and parse HTML files
     perf.mark('HTML parsing');
-    const robotRe = new RegExp(`<head.+<meta[^>]*name=[^>]*(robots|${ this.#agent })[^>]*noindex.+</head>`, 'is');
+    const
+      // extract HTML <head>
+      headRe = /<head.+<\/head>/s,
+      // remove <!-- comments -->
+      commentRe = /<!--.*?-->/gs,
+      // permit indexing when <meta name="staticsearch" content="index">
+      robotSSIdx = new RegExp(`<meta[^>]*name=[^>]*${ this.#agent }[^>]*[^no]index`, 's'),
+      // do not permit indexing when <meta name="robots|staticsearch" content="noindex">
+      robotNoIdx = new RegExp(`<meta[^>]*name=[^>]*(robots|${ this.#agent })[^>]*noindex`, 's');
 
     (await Promise.allSettled(
       buildFile.map(f => readFile( f.file, { encoding: 'utf8' } ) )
     )).forEach((f, idx) => {
 
-      if (f.value && (!this.siteParseRobotsMeta || !robotRe.test(f.value))) {
+      // if parsing <meta name="robots">, extract HTML <head> and remove comments
+      const htmlHead = this.siteParseRobotsMeta &&
+        (headRe.exec(f.value || '')?.[0] || '').replaceAll(commentRe, '').trim().toLowerCase();
+
+      if ( f.value && ( !htmlHead || robotSSIdx.test(htmlHead) || !robotNoIdx.test(htmlHead) ) ) {
 
         const html = parseHTML(
           f.value,                // HTML string
